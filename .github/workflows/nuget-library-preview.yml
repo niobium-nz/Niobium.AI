@@ -1,0 +1,42 @@
+name: Preview reusable Niobium.AI libraries
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Proposed version for exactly Niobium.AI and Niobium.AI.OpenAI
+        required: true
+        default: '1.0.0-preview.1'
+        type: string
+      source_sha:
+        description: Exact reviewed source commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.405'
+      - name: Pack and verify exactly two reusable libraries
+        env:
+          LIBRARY_VERSION: ${{ inputs.version }}
+          EXPECTED_SHA: ${{ inputs.source_sha }}
+        run: bash scripts/pack-libraries.sh "$LIBRARY_VERSION" "$EXPECTED_SHA" "$RUNNER_TEMP/ai-library-preview"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ai-library-preview
+          path: |
+            ${{ runner.temp }}/ai-library-preview/packages/*.nupkg
+            ${{ runner.temp }}/ai-library-preview/receipt.json
+          if-no-files-found: error
+          retention-days: 7
