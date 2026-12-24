@@ -1,6 +1,8 @@
 name: Preview reusable Niobium.AI libraries
 
 on:
+  push:
+    branches: [feature/intelliman-25-library-packaging]
   workflow_dispatch:
     inputs:
       version:
@@ -18,25 +20,29 @@ permissions:
 
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '10.0.405'
       - name: Pack and verify exactly two reusable libraries
         env:
-          LIBRARY_VERSION: ${{ inputs.version }}
-          EXPECTED_SHA: ${{ inputs.source_sha }}
+          LIBRARY_VERSION: ${{ github.event_name == 'push' && '1.0.0-preview.1' || inputs.version }}
+          EXPECTED_SHA: ${{ github.event_name == 'push' && github.sha || inputs.source_sha }}
         run: bash scripts/pack-libraries.sh "$LIBRARY_VERSION" "$EXPECTED_SHA" "$RUNNER_TEMP/ai-library-preview"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ai-library-preview
-          path: |
-            ${{ runner.temp }}/ai-library-preview/packages/*.nupkg
-            ${{ runner.temp }}/ai-library-preview/receipt.json
-          if-no-files-found: error
-          retention-days: 7
+      - name: Record sanitized package metadata and consumer proof
+        # This is a public repository; do not attach the unreleased packages.
+        run: |
+          set -euo pipefail
+          cat "$RUNNER_TEMP/ai-library-preview/receipt.json"
+          {
+            echo '## Two reusable library preview packages (not published)'
+            echo '~~~json'
+            cat "$RUNNER_TEMP/ai-library-preview/receipt.json"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
