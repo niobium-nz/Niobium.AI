@@ -1,0 +1,60 @@
+{
+  "consumer": {
+    "adapterFixtureTests": 5,
+    "buildErrors": 0,
+    "buildWarnings": 0,
+    "offlineAuditDisabled": true,
+    "packageCount": 82,
+    "packageOnly": true,
+    "sdk": "10.0.405",
+    "selectedSource": "verified local packages",
+    "syntheticStructuredResponse": "passed"
+  },
+  "packages": [
+    {
+      "dependencies": {
+        "Microsoft.Agents.AI": "1.22.0",
+        "Microsoft.Agents.AI.DurableTask": "1.16.0-preview.260730.1",
+        "Microsoft.DurableTask.Client.AzureManaged": "1.26.0",
+        "Microsoft.DurableTask.Worker.AzureManaged": "1.26.0",
+        "Microsoft.Extensions.Configuration.Binder": "10.0.12",
+        "System.Memory.Data": "10.0.12"
+      },
+      "entries": [
+        "LICENSE.md",
+        "Niobium.AI.nuspec",
+        "README.md",
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "lib/net10.0/Niobium.AI.dll",
+        "package/services/metadata/core-properties/nuget.psmdcp"
+      ],
+      "id": "Niobium.AI",
+      "sha256": "c3365efa3980c7252e250c1e9acbff02b2c9613e1cb8500335561da9a5d86cb2",
+      "version": "1.0.0-preview.1"
+    },
+    {
+      "dependencies": {
+        "Microsoft.Agents.AI.OpenAI": "1.22.0",
+        "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12",
+        "Microsoft.Extensions.Http": "10.0.12",
+        "Microsoft.Extensions.Http.Resilience": "10.10.0",
+        "Niobium.AI": "1.0.0-preview.1"
+      },
+      "entries": [
+        "LICENSE.md",
+        "Niobium.AI.OpenAI.nuspec",
+        "README.md",
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "lib/net10.0/Niobium.AI.OpenAI.dll",
+        "package/services/metadata/core-properties/nuget.psmdcp"
+      ],
+      "id": "Niobium.AI.OpenAI",
+      "sha256": "667f376c3bade80c764c89d05f688694b8c270748d1dbff06c753da1f1a11667",
+      "version": "1.0.0-preview.1"
+    }
+  ],
+  "scope": "Private unsigned local package proof; no package files uploaded or published and no provider/deployment action. Exact source commit 7dbf975; wrapper single-node flags refined afterward.",
+  "sourceCommit": "7dbf97546fdf2deecec752fe0006efc6dc3018cc"
+}
