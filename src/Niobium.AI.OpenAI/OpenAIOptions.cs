@@ -16,6 +16,9 @@ public class OpenAIOptions
 
     public required string VideoEndpointKey { get; set; }
 
+    // Content telemetry is opt-in; the default records operational metadata only.
+    public bool EnableSensitiveDataTelemetry { get; set; }
+
     public HashSet<string> RetryKeywords { get; set; } = [];
 
     public int MaxRetries { get; set; } = 3;

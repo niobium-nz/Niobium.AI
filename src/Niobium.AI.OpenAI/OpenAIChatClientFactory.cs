@@ -4,26 +4,23 @@ using Microsoft.Extensions.Options;
 
 namespace Niobium.AI.OpenAI;
 
-internal class OpenAIChatClientFactory(OpenAIClientFactory clientFactory, IOptions<OpenAIOptions> retryOptions, ILogger<OpenAIChatClientFactory> logger) : IChatClientFactory
+internal class OpenAIChatClientFactory(OpenAIClientFactory clientFactory, IOptions<OpenAIOptions> options, ILogger<OpenAIChatClientFactory> logger) : IChatClientFactory
 {
     public IChatClient CreateChatClient(string model, string? provider)
     {
-        if (!model.StartsWith("gpt-", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(model))
         {
-            throw new NotSupportedException($"The specified LLM model is not supported: {model}");
+            throw new ArgumentException("Select a configured response model or deployment.", nameof(model));
         }
 
         IChatClient chatClient = clientFactory.GetOrCreateClient(provider ?? String.Empty)
             .GetResponsesClient()
-            .AsIChatClient(model)
-            .AsBuilder()
-            .UseOpenTelemetry(
-                sourceName: this.GetType().Assembly.GetName().Name,
-                configure: (cfg) => cfg.EnableSensitiveData = true)
-            .Build();
+            .AsIChatClient(model);
+        chatClient = ResponseTelemetry.Wrap(chatClient, this.GetType().Assembly.GetName().Name,
+            options.Value.EnableSensitiveDataTelemetry);
 
-        return retryOptions.Value.RetryKeywords.Count > 0 && retryOptions.Value.MaxRetries > 0
-            ? new KeywordRetryChatClient(chatClient, retryOptions.Value, logger)
+        return options.Value.RetryKeywords.Count > 0 && options.Value.MaxRetries > 0
+            ? new KeywordRetryChatClient(chatClient, options.Value, logger)
             : chatClient;
     }
 }

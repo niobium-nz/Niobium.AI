@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Niobium.AI\Niobium.AI.csproj" />
+    <InternalsVisibleTo Include="Niobium.AI.OpenAI.Tests" />
   </ItemGroup>
 
 </Project>

@@ -9,4 +9,5 @@
   <Project Path="src/Niobium.AI.WebBrowser.Playwright/Niobium.AI.WebBrowser.Playwright.csproj" />
   <Project Path="src/Niobium.AI.WebScraper.Firecrawl/Niobium.AI.WebScraper.Firecrawl.csproj" />
   <Project Path="src/Niobium.AI/Niobium.AI.csproj" Id="296ad24e-61e1-46ce-b5e5-b047906efc2d" />
+  <Project Path="tests/Niobium.AI.OpenAI.Tests/Niobium.AI.OpenAI.Tests.csproj" />
 </Solution>

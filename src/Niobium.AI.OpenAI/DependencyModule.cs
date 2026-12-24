@@ -6,8 +6,6 @@ namespace Niobium.AI.OpenAI;
 
 public static class DependencyModule
 {
-    private static volatile bool loaded = false;
-
     public static IHostApplicationBuilder AddOpenAI(this IHostApplicationBuilder builder)
     {
         builder.AddAI().Services.AddOpenAI(builder.Configuration.GetSection(OpenAIOptions.SectionName).Bind);
@@ -16,12 +14,12 @@ public static class DependencyModule
 
     public static IServiceCollection AddOpenAI(this IServiceCollection services, Action<OpenAIOptions> options)
     {
-        if (loaded)
+        // Idempotent per service collection, not process-wide. Independent
+        // hosts must resolve their own options/configuration and clients.
+        if (services.Any(item => item.ServiceType == typeof(OpenAIClientFactory)))
         {
             return services;
         }
-
-        loaded = true;
 
         services.Configure<OpenAIOptions>(options.Invoke);
         services.AddSingleton<OpenAIClientFactory>()
