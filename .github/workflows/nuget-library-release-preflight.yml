@@ -1,0 +1,148 @@
+name: Read-only exact AI library release preflight (no publication)
+
+on:
+  push:
+    branches: [draft/intelliman-25-ai-release-preflight]
+
+permissions: {}
+
+concurrency:
+  group: ai-library-release-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    # Exact preflight branch; never issues OIDC or publishes.
+    if: >-
+      github.repository == 'niobium-nz/Niobium.AI' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/draft/intelliman-25-ai-release-preflight' &&
+      github.event.before == '76fd9c55d0b32d8dc4a0f589310abf05c70b8b16' &&
+      github.event.after == github.sha && github.event.forced == false &&
+      github.event.deleted == false && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      NUGET_OFFLINE_FIXTURE: '0'
+      NUGET_DEPENDENCY_SOURCE: https://api.nuget.org/v3/index.json
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 76fd9c55d0b32d8dc4a0f589310abf05c70b8b16
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/ai-library-release-sdk
+        with:
+          dotnet-version: '10.0.405'
+      - name: Pack exact reviewed libraries and run the package-only checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          guard() {
+            if [ "$1" != "$2" ]; then
+              echo "Release guard failed: $3" >&2
+              exit 1
+            fi
+            echo "Release guard passed: $3"
+          }
+          guard "$GITHUB_REPOSITORY" niobium-nz/Niobium.AI repository
+          guard "$GITHUB_REF" refs/heads/draft/intelliman-25-ai-release-preflight ref
+          guard "$GITHUB_RUN_ATTEMPT" 1 attempt
+          guard "$(git rev-parse HEAD)" 76fd9c55d0b32d8dc4a0f589310abf05c70b8b16 source
+          guard "$(git rev-parse 'HEAD^{tree}')" 3988a57d4972eeff73f0c43cf70a015551d0d477 tree
+          export DOTNET_EXE="$RUNNER_TEMP/ai-library-release-sdk/dotnet"
+          guard "$DOTNET_ROOT" "$RUNNER_TEMP/ai-library-release-sdk" private-SDK-root
+          test -x "$DOTNET_EXE" || { echo 'Release guard failed: private SDK executable' >&2; exit 1; }
+          printf 'Private SDK installations:\n'
+          "$DOTNET_EXE" --list-sdks
+          guard "$("$DOTNET_EXE" --version)" 10.0.405 SDK-version
+          guard "$NUGET_OFFLINE_FIXTURE" 0 online-audit
+          guard "$NUGET_DEPENDENCY_SOURCE" https://api.nuget.org/v3/index.json dependency-source
+          export NUGET_PACKAGES="$RUNNER_TEMP/ai-library-release-dependencies"
+          if [ -e "$NUGET_PACKAGES" ]; then
+            test -d "$NUGET_PACKAGES" && test -z "$(find "$NUGET_PACKAGES" -mindepth 1 -print -quit)" ||
+              { echo 'Release guard failed: package cache not fresh' >&2; exit 1; }
+          fi
+          echo 'Release guard passed: fresh package cache'
+          bash scripts/pack-libraries.sh 1.0.0-preview.1 76fd9c55d0b32d8dc4a0f589310abf05c70b8b16 "$RUNNER_TEMP/ai-library-release"
+      - name: Verify exact release bytes, provenance and dependency manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ai-library-release"
+          python3 scripts/verify-library-packages.py 1.0.0-preview.1 "$out/packages" 76fd9c55d0b32d8dc4a0f589310abf05c70b8b16 > "$out/release-verification.json"
+          python3 - "$out" <<'PY'
+          import hashlib, json, sys
+          from pathlib import Path
+          out = Path(sys.argv[1])
+          receipt = json.loads((out / "receipt.json").read_text())
+          checked = json.loads((out / "release-verification.json").read_text())
+          version = "1.0.0-preview.1"
+          expected = {
+              "Niobium.AI": {
+                  "Microsoft.Agents.AI": "1.22.0",
+                  "Microsoft.Agents.AI.DurableTask": "1.16.0-preview.260730.1",
+                  "Microsoft.DurableTask.Client.AzureManaged": "1.26.0",
+                  "Microsoft.DurableTask.Worker.AzureManaged": "1.26.0",
+                  "Microsoft.Extensions.Configuration.Binder": "10.0.12",
+                  "System.Memory.Data": "10.0.12",
+              },
+              "Niobium.AI.OpenAI": {
+                  "Microsoft.Agents.AI.OpenAI": "1.22.0",
+                  "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.12",
+                  "Microsoft.Extensions.Http": "10.0.12",
+                  "Microsoft.Extensions.Http.Resilience": "10.10.0",
+                  "Niobium.AI": version,
+              },
+          }
+          assert checked["sourceCommit"] == receipt["sourceCommit"] == "76fd9c55d0b32d8dc4a0f589310abf05c70b8b16"
+          assert checked["packages"] == receipt["packages"]
+          assert receipt["consumer"] == {
+              "packageOnly": True, "selectedSource": "verified local packages",
+              "packageCount": 82, "syntheticStructuredResponse": "passed",
+              "adapterFixtureTests": 5,
+          }
+          assert [p["id"] for p in checked["packages"]] == list(expected)
+          assert {p.name for p in (out / "packages").iterdir()} == {
+              f"{name}.{version}.nupkg" for name in expected
+          }
+          hashes = []
+          for package in checked["packages"]:
+              name = package["id"]
+              assert package["version"] == version and package["dependencies"] == expected[name]
+              filename = f"{name}.{version}.nupkg"
+              path = out / "packages" / filename
+              assert path.is_file() and not path.is_symlink()
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              assert digest == package["sha256"]
+              hashes.append(f"{digest}  {filename}")
+          (out / "verified.sha256").write_text("\n".join(hashes) + "\n", encoding="utf-8")
+          PY
+          cat "$out/receipt.json"
+          {
+            echo '## Exact two-library release build (before NuGet publication)'
+            echo '~~~json'
+            cat "$out/receipt.json"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Fail closed unless both package IDs are still absent
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(curl --proto '=https' --fail --silent --show-error --max-time 30 https://api.nuget.org/v3/index.json |
+            jq -er '[.resources[] | select(."@type" == "PackageBaseAddress/3.0.0") | ."@id"] | if length == 1 then .[0] else error("Unexpected base-address resources") end')"
+          test "$base" = https://api.nuget.org/v3-flatcontainer/
+          for id in niobium.ai niobium.ai.openai; do
+            status="$(curl --proto '=https' --silent --show-error --connect-timeout 10 --max-time 30 --output /dev/null --write-out '%{http_code}' "${base}${id}/index.json")"
+            if [ "$status" != 404 ]; then
+              echo "Release stopped: official index $id returned HTTP $status (expected absent)." >&2
+              exit 1
+            fi
+          done
+      - name: Finish read-only preflight
+        run: echo 'Pinned package checks and absent public IDs verified. No publisher token or upload.' >> "$GITHUB_STEP_SUMMARY"
