@@ -12,12 +12,12 @@ concurrency:
 
 jobs:
   release:
-    # Only one corrective normal advance after the prior zero-job validation failure.
+    # Only one corrective advance after the previous pre-pack guard failure (no OIDC or upload).
     if: >-
       github.repository == 'niobium-nz/Niobium.AI' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/release/ai-libraries-preview-1' &&
-      github.event.before == '6e2629dc56786a15784f76baee49d63b3662e43c' &&
+      github.event.before == '79dd1f19baca0b5b3f1eb2b1ec6198998f08317d' &&
       github.event.after == github.sha && github.event.forced == false &&
       github.event.deleted == false && github.run_attempt == '1'
     runs-on: ubuntu-24.04
@@ -37,25 +37,40 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/ai-library-release-sdk
         with:
           dotnet-version: '10.0.405'
       - name: Pack exact reviewed libraries and run the package-only checks
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REPOSITORY" = niobium-nz/Niobium.AI
-          test "$GITHUB_REF" = refs/heads/release/ai-libraries-preview-1
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git rev-parse HEAD)" = 76fd9c55d0b32d8dc4a0f589310abf05c70b8b16
-          test "$(git rev-parse 'HEAD^{tree}')" = 3988a57d4972eeff73f0c43cf70a015551d0d477
-          test "$(dotnet --version)" = 10.0.405
-          test "$NUGET_OFFLINE_FIXTURE" = 0
-          test "$NUGET_DEPENDENCY_SOURCE" = https://api.nuget.org/v3/index.json
+          guard() {
+            if [ "$1" != "$2" ]; then
+              echo "Release guard failed: $3" >&2
+              exit 1
+            fi
+            echo "Release guard passed: $3"
+          }
+          guard "$GITHUB_REPOSITORY" niobium-nz/Niobium.AI repository
+          guard "$GITHUB_REF" refs/heads/release/ai-libraries-preview-1 ref
+          guard "$GITHUB_RUN_ATTEMPT" 1 attempt
+          guard "$(git rev-parse HEAD)" 76fd9c55d0b32d8dc4a0f589310abf05c70b8b16 source
+          guard "$(git rev-parse 'HEAD^{tree}')" 3988a57d4972eeff73f0c43cf70a015551d0d477 tree
+          export DOTNET_EXE="$RUNNER_TEMP/ai-library-release-sdk/dotnet"
+          guard "$DOTNET_ROOT" "$RUNNER_TEMP/ai-library-release-sdk" private-SDK-root
+          test -x "$DOTNET_EXE" || { echo 'Release guard failed: private SDK executable' >&2; exit 1; }
+          printf 'Private SDK installations:\n'
+          "$DOTNET_EXE" --list-sdks
+          guard "$("$DOTNET_EXE" --version)" 10.0.405 SDK-version
+          guard "$NUGET_OFFLINE_FIXTURE" 0 online-audit
+          guard "$NUGET_DEPENDENCY_SOURCE" https://api.nuget.org/v3/index.json dependency-source
           export NUGET_PACKAGES="$RUNNER_TEMP/ai-library-release-dependencies"
           if [ -e "$NUGET_PACKAGES" ]; then
-            test -d "$NUGET_PACKAGES"
-            test -z "$(find "$NUGET_PACKAGES" -mindepth 1 -print -quit)"
+            test -d "$NUGET_PACKAGES" && test -z "$(find "$NUGET_PACKAGES" -mindepth 1 -print -quit)" ||
+              { echo 'Release guard failed: package cache not fresh' >&2; exit 1; }
           fi
+          echo 'Release guard passed: fresh package cache'
           bash scripts/pack-libraries.sh 1.0.0-preview.1 76fd9c55d0b32d8dc4a0f589310abf05c70b8b16 "$RUNNER_TEMP/ai-library-release"
       - name: Verify exact release bytes, provenance and dependency manifests
         shell: bash
@@ -146,6 +161,6 @@ jobs:
           out="$RUNNER_TEMP/ai-library-release"
           cd "$out/packages"
           sha256sum --check "$out/verified.sha256"
-          dotnet nuget push Niobium.AI.1.0.0-preview.1.nupkg --source https://api.nuget.org/v3/index.json --timeout 120
-          dotnet nuget push Niobium.AI.OpenAI.1.0.0-preview.1.nupkg --source https://api.nuget.org/v3/index.json --timeout 120
+          "$RUNNER_TEMP/ai-library-release-sdk/dotnet" nuget push Niobium.AI.1.0.0-preview.1.nupkg --source https://api.nuget.org/v3/index.json --timeout 120
+          "$RUNNER_TEMP/ai-library-release-sdk/dotnet" nuget push Niobium.AI.OpenAI.1.0.0-preview.1.nupkg --source https://api.nuget.org/v3/index.json --timeout 120
           echo 'Both explicit package uploads returned success; verify signed public NuGet bytes and owner independently.' >> "$GITHUB_STEP_SUMMARY"
